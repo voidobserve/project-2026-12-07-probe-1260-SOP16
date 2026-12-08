@@ -451,6 +451,11 @@
               <FileType>1</FileType>
               <FilePath>..\..\User\component\app\app_slave.c</FilePath>
             </File>
+            <File>
+              <FileName>app_sensor_test.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\component\app\app_sensor_test.c</FilePath>
+            </File>
           </Files>
         </Group>
       </Groups>
@@ -458,3 +463,4 @@
   </Targets>
 
 </Project>
+

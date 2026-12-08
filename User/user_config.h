@@ -11,7 +11,16 @@
 /* ---------------------------------------------------------------- 调试打印 */
 /* 1 = printf 从 UART0（P11，经 SP3485）输出，485 端可看；P00 常高、只发不收
  * 0 = 关闭打印，恢复 485 Modbus 从站（**正式交付件用 0**） */
-#define USER_DEBUG_LOG_ENABLE      1
+#define USER_DEBUG_LOG_ENABLE 0
+
+/* 传感器功能测试模式（始终定义，0 = 关闭；只有 USER_DEBUG_LOG_ENABLE=1 时才编译测试逻辑）：
+ *   1 = 一直读传感器硬件/固件版本号（0x0020/0x0021），验证 TTL 段通信
+ *   2 = 唤醒测试：上电唤醒一次，之后不再唤醒地轮询，看是否还能读到
+ *   3 = 一直读数据并打印（液位/温度/电导率），验证测量链路
+ *   4 = 上位机联调：不轮询传感器，把固定测试值放进缓存，由 485 从站返回
+ * 注意：1~3 会往 485 打印，别同时接上位机；4 只在启动时打印一次，之后保持总线干净
+ */
+#define SENSOR_TEST_MODE 0
 
 #if USER_DEBUG_LOG_ENABLE
 #define USER_DEBUG_LOG             printf 
@@ -50,7 +59,7 @@ void sys_irq_exit_critical(void);
 #define SENSOR_POLL_PERIOD_MS      1000u
 #define SENSOR_WAKE_ENABLE         1u
 #define SENSOR_WAKE_WAIT_MS        200u
-#define SENSOR_RESP_TIMEOUT_MS     100u
+#define SENSOR_RESP_TIMEOUT_MS     500u   /* 手册读时序要求等 500 ms（ECLT 手册 3.2） */
 #define SENSOR_RETRY_MAX           2u
 
 /* ---------------------------------------------------------------- 版本 */
@@ -58,3 +67,40 @@ void sys_irq_exit_critical(void);
 #define FIRMWARE_VERSION_MINOR     1u // 次版本号
 
 #endif /* __USER_CONFIG_H__ */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

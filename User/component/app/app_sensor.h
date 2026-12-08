@@ -12,6 +12,7 @@
 #define __APP_SENSOR_H__
 
 #include "include.h"
+#include "../../user_config.h"
 
 void  app_sensor_init(void);
 void  app_sensor_task(void);
@@ -31,4 +32,12 @@ uint8  app_sensor_level(void);               /* 0x000E，0=无水 1=有水 */
 uint16 app_sensor_sample_count(void);
 uint16 app_sensor_sensor_register(uint8 index);  /* 传感器 0x0000+n 镜像 */
 
+/* 测试模式写入测量缓存（只有调试版编译；量产走 app_sensor 内部逻辑） */
+#if USER_DEBUG_LOG_ENABLE && ((SENSOR_TEST_MODE == 2) || (SENSOR_TEST_MODE == 3) || (SENSOR_TEST_MODE == 4))
+void app_sensor_apply_measurement(int16 temperature_x10, uint16 conductivity_x10,
+                                  uint16 tds_x10, uint8 level);
+#endif
+
 #endif /* __APP_SENSOR_H__ */
+
+

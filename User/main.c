@@ -21,6 +21,9 @@
 #include "component/receiver/receiver.h"
 #include "component/app/app_sensor.h"
 #include "component/app/app_slave.h"
+#if USER_DEBUG_LOG_ENABLE && (SENSOR_TEST_MODE != 0)
+#include "component/app/app_sensor_test.h"
+#endif
 
 static receiver_t uart0_receiver;      /* 485（主板） */
 static receiver_t uart1_receiver;      /* 传感器 */
@@ -77,6 +80,9 @@ static void system_bring_up(void)
     receiver_init(&uart1_receiver, RECEIVER_PORT_UART1, uart1_frame_buffer);
     app_sensor_init();
     app_slave_init();
+#if USER_DEBUG_LOG_ENABLE && (SENSOR_TEST_MODE != 0)
+    app_sensor_test_init();
+#endif
 
     IE_EA = 1;
 
@@ -120,7 +126,13 @@ static void handle_uart1_frame(void)
 #if USER_DEBUG_LOG_ENABLE
     debug_print_frame(1u, uart1_frame_buffer, frame_length);
 #endif
+#if USER_DEBUG_LOG_ENABLE && (SENSOR_TEST_MODE >= 1) && (SENSOR_TEST_MODE <= 3)
+    app_sensor_test_handle_frame(uart1_frame_buffer, frame_length);
+#elif USER_DEBUG_LOG_ENABLE && (SENSOR_TEST_MODE == 4)
+    /* 模式 4：只做 485 从站，不处理传感器应答 */
+#else
     app_sensor_handle_frame(uart1_frame_buffer, frame_length);
+#endif
 }
 
 /**
@@ -135,9 +147,17 @@ void main(void)
 
         receiver_poll(&uart0_receiver);
         receiver_poll(&uart1_receiver);
+#if USER_DEBUG_LOG_ENABLE && (SENSOR_TEST_MODE >= 1)
+        app_sensor_test_task();
+#else
         app_sensor_task();
+#endif
 
         handle_uart0_frame();
         handle_uart1_frame();
     }
 }
+
+
+
+

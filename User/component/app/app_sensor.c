@@ -52,6 +52,7 @@ static uint16 sensor_sample_count;
 /**
  * @brief  判断 tick 是否已到（32 位回绕安全）
  */
+#if !(USER_DEBUG_LOG_ENABLE && (SENSOR_TEST_MODE != 0))
 static uint8 app_sensor_time_reached(uint32 deadline_tick)
 {
     return ((int32)(bsp_tick_ms() - deadline_tick) >= 0) ? 1u : 0u;
@@ -98,6 +99,7 @@ static void app_sensor_start_sample(void)
 #endif
 }
 
+#endif
 /**
  * @brief  初始化轮询模块
  */
@@ -119,6 +121,7 @@ void app_sensor_init(void)
     sensor_sample_count = 0u;
 }
 
+#if !(USER_DEBUG_LOG_ENABLE && (SENSOR_TEST_MODE != 0))
 /**
  * @brief  主循环任务：推进轮询状态机（非阻塞）
  */
@@ -169,7 +172,6 @@ void app_sensor_task(void)
         break;
     }
 }
-
 /**
  * @brief  收到应答但格式不对：记帧错故障，等超时走重试
  */
@@ -223,6 +225,7 @@ void app_sensor_handle_frame(const uint8 *frame, uint8 length)
     sensor_next_poll_tick = bsp_tick_ms() + SENSOR_POLL_PERIOD_MS;
 }
 
+#endif
 /**
  * @brief  立即采样一次（命令 0x0001）
  */
@@ -283,3 +286,26 @@ uint16 app_sensor_sensor_register(uint8 index)
     }
     return sensor_mirror[index];
 }
+
+/**
+ * @brief  把一次测量写入缓存（测试模式用；量产走 handle_frame 内部写）
+ */
+#if USER_DEBUG_LOG_ENABLE && ((SENSOR_TEST_MODE == 2) || (SENSOR_TEST_MODE == 3) || (SENSOR_TEST_MODE == 4))
+void app_sensor_apply_measurement(int16 temperature_x10, uint16 conductivity_x10,
+                                  uint16 tds_x10, uint8 level)
+{
+    sensor_mirror[SENSOR_REG_LEVEL]        = (uint16)(level & 0x0001u);
+    sensor_mirror[SENSOR_REG_TEMPERATURE]  = (uint16)temperature_x10;
+    sensor_mirror[SENSOR_REG_TDS]          = tds_x10;
+    sensor_mirror[SENSOR_REG_CONDUCTIVITY] = conductivity_x10;
+
+    sensor_data_valid = 1u;
+    sensor_fault_code = SENSOR_FAULT_NONE;
+    sensor_sample_count++;
+}
+#endif
+
+
+
+
+
