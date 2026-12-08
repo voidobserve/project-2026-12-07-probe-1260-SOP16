@@ -1,0 +1,8 @@
+# 统一换行：源码/文档用 LF（check-style 要求），Windows 工具文件保持默认
+*.c      text eol=lf
+*.h      text eol=lf
+*.md     text eol=lf
+*.uvproj text eol=crlf
+*.uvopt  text eol=crlf
+*.a51    text eol=crlf
+*.A51    text eol=crlf
