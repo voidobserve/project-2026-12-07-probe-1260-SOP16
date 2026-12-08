@@ -126,7 +126,7 @@ static void handle_uart1_frame(void)
 #if USER_DEBUG_LOG_ENABLE
     debug_print_frame(1u, uart1_frame_buffer, frame_length);
 #endif
-#if USER_DEBUG_LOG_ENABLE && (SENSOR_TEST_MODE >= 1) && (SENSOR_TEST_MODE <= 3)
+#if USER_DEBUG_LOG_ENABLE && (SENSOR_TEST_MODE >= 1) && (SENSOR_TEST_MODE != 4)
     app_sensor_test_handle_frame(uart1_frame_buffer, frame_length);
 #elif USER_DEBUG_LOG_ENABLE && (SENSOR_TEST_MODE == 4)
     /* 模式 4：只做 485 从站，不处理传感器应答 */

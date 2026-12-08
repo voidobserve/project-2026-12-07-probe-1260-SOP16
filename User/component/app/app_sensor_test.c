@@ -63,6 +63,8 @@ static void test_send_read(uint16 start_address, uint8 register_count)
     uint8  request[8];
     uint16 crc_value;
 
+    printf(">READ\r\n");
+
     request[0] = SENSOR_MODBUS_ADDR;
     request[1] = 0x03u;
     request[2] = (uint8)((start_address >> 8) & 0xFFu);
@@ -76,11 +78,11 @@ static void test_send_read(uint16 start_address, uint8 register_count)
 
     test_send_tick = bsp_tick_ms();
     test_deadline = test_send_tick + SENSOR_RESP_TIMEOUT_MS;
-    test_retry = 0u;
     test_state = TEST_STATE_RESP_WAIT;
     bsp_uart1_send(request, 8u);
 }
 
+#if (SENSOR_TEST_MODE != 4) && (SENSOR_TEST_MODE != 5)
 /**
  * @brief  解析 0x03 应答（CRC 已由 receiver 校验）
  * @return 1 = 格式对
@@ -111,9 +113,10 @@ static uint8 test_parse_values(const uint8 *frame, uint8 length,
     }
     return 1u;
 }
+#endif /* SENSOR_TEST_MODE != 4/5 */
 #endif /* SENSOR_TEST_MODE != 4 */
 
-#if ((SENSOR_TEST_MODE == 2) || (SENSOR_TEST_MODE == 3))
+#if (SENSOR_TEST_MODE != 4) && (SENSOR_TEST_MODE != 5)
 /**
  * @brief  发唤醒字节 0x8F
  */
@@ -121,6 +124,7 @@ static void test_send_wake(void)
 {
     uint8 wake_byte;
 
+    printf(">WAKE\r\n");
     wake_byte = TEST_WAKE_BYTE;
     bsp_uart1_send(&wake_byte, 1u);
 }
@@ -168,9 +172,13 @@ static void test_handle_data(const uint8 *frame, uint8 length)
 
     app_sensor_apply_measurement(temperature, conductivity, tds, level);
 
+#if (SENSOR_TEST_MODE == 2)
+    printf("WAKE ok=1 ms=%d need=%d\r\n", (int)cost_ms, (int)test_need_wake);
+#else
     printf("DATA level=%d temp=%d cond=%d tds=%d ok=1 ms=%d\r\n",
            (int)level, (int)temperature, (int)conductivity, (int)tds,
            (int)cost_ms);
+#endif
 
     test_state = TEST_STATE_IDLE;
     test_next_tick = bsp_tick_ms() + TEST_PERIOD_MS;
@@ -189,8 +197,11 @@ void app_sensor_test_init(void)
     test_send_tick = test_next_tick;
 
     printf("\r\nSENSOR TEST MODE=%d\r\n", (int)SENSOR_TEST_MODE);
+    printf("INIT tick=%d\r\n", (int)bsp_tick_ms());
 
-#if (SENSOR_TEST_MODE == 4)
+#if (SENSOR_TEST_MODE == 5)
+    printf("UART1 LOOPBACK: short P13/P12, no sensor\r\n");
+#elif (SENSOR_TEST_MODE == 4)
     /* 不接传感器：填固定测试值，让上位机读到稳定数据，专测 485 协议 */
     app_sensor_apply_measurement(253, 1234, 100u, 1u);
     printf("TEST DATA loaded: temp=253 cond=1234 level=1\r\n");
@@ -202,10 +213,12 @@ void app_sensor_test_init(void)
     }
 #elif (SENSOR_TEST_MODE == 2)
     test_need_wake = 0u;
-    printf("WAKE once, then poll without wake\r\n");
+    printf("WAKE once, then poll without wake (low-power: expect need=1)\r\n");
     test_send_wake();
     test_state = TEST_STATE_WAKE_WAIT;
     test_deadline = bsp_tick_ms() + SENSOR_WAKE_WAIT_MS;
+#elif (SENSOR_TEST_MODE == 3)
+    printf("POLL each cycle: wake 200ms then read data\r\n");
 #endif
 }
 
@@ -221,10 +234,17 @@ static void test_handle_resp_timeout(uint32 now)
 
     if (test_retry < SENSOR_RETRY_MAX) {
         test_retry++;
-#if (SENSOR_TEST_MODE == 1)
-        test_send_read(TEST_VERSION_START, TEST_VERSION_COUNT);
-#else
+#if (SENSOR_TEST_MODE == 2) || (SENSOR_TEST_MODE == 5)
+        /* 模式 2 专门测"不唤醒会不会睡"；模式 5 是回环，都不重新唤醒 */
         test_send_read(TEST_DATA_START, TEST_DATA_COUNT);
+#elif (SENSOR_TEST_MODE == 1)
+        test_send_wake();
+        test_deadline = now + SENSOR_WAKE_WAIT_MS;
+        test_state = TEST_STATE_WAKE_WAIT;
+#else
+        test_send_wake();
+        test_deadline = now + SENSOR_WAKE_WAIT_MS;
+        test_state = TEST_STATE_WAKE_WAIT;
 #endif
         return;
     }
@@ -240,6 +260,10 @@ static void test_handle_resp_timeout(uint32 now)
     test_send_wake();
     test_deadline = now + SENSOR_WAKE_WAIT_MS;
     test_state = TEST_STATE_WAKE_WAIT;
+#elif (SENSOR_TEST_MODE == 5)
+    printf("LOOP ok=0\r\n");
+    test_state = TEST_STATE_IDLE;
+    test_next_tick = now + TEST_PERIOD_MS;
 #else
     printf("DATA ok=0\r\n");
     test_state = TEST_STATE_IDLE;
@@ -266,11 +290,19 @@ void app_sensor_test_task(void)
             break;
         }
 #if (SENSOR_TEST_MODE == 1)
-        test_send_read(TEST_VERSION_START, TEST_VERSION_COUNT);
+        test_retry = 0u;
+        test_send_wake();
+        test_deadline = now + SENSOR_WAKE_WAIT_MS;
+        test_state = TEST_STATE_WAKE_WAIT;
 #elif (SENSOR_TEST_MODE == 2)
         /* 上电后第一次唤醒在 init 里做了；之后每次直接读，不唤醒 */
+        test_retry = 0u;
+        test_send_read(TEST_DATA_START, TEST_DATA_COUNT);
+#elif (SENSOR_TEST_MODE == 5)
+        test_retry = 0u;
         test_send_read(TEST_DATA_START, TEST_DATA_COUNT);
 #else
+        test_retry = 0u;
         test_send_wake();
         test_deadline = now + SENSOR_WAKE_WAIT_MS;
         test_state = TEST_STATE_WAKE_WAIT;
@@ -279,7 +311,12 @@ void app_sensor_test_task(void)
 
     case TEST_STATE_WAKE_WAIT:
         if (test_time_reached(test_deadline) != 0u) {
+            test_retry = 0u;
+#if (SENSOR_TEST_MODE == 1)
+            test_send_read(TEST_VERSION_START, TEST_VERSION_COUNT);
+#else
             test_send_read(TEST_DATA_START, TEST_DATA_COUNT);
+#endif
         }
         break;
 
@@ -307,6 +344,10 @@ void app_sensor_test_handle_frame(const uint8 *frame, uint8 length)
 
 #if (SENSOR_TEST_MODE == 1)
     test_handle_version(frame, length);
+#elif (SENSOR_TEST_MODE == 5)
+    printf("LOOP ok=1 len=%d b0=%d\r\n", (int)length, (int)frame[0]);
+    test_state = TEST_STATE_IDLE;
+    test_next_tick = bsp_tick_ms() + TEST_PERIOD_MS;
 #else
     test_handle_data(frame, length);
 #endif
@@ -314,8 +355,3 @@ void app_sensor_test_handle_frame(const uint8 *frame, uint8 length)
 #endif /* SENSOR_TEST_MODE != 4 */
 
 #endif /* USER_DEBUG_LOG_ENABLE && SENSOR_TEST_MODE != 0 */
-
-
-
-
-

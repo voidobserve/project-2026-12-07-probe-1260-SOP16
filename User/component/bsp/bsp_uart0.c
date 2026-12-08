@@ -47,6 +47,7 @@ void bsp_uart0_init(void)
     FOUT_S11 = GPIO_FOUT_UART0_TX;
 
     /* P02：输入 + 复用为 UART0_RX（接 SP3485 RO） */
+    P0_PU |= GPIO_P02_PULL_UP(0x01);      /* P02 上拉，防 485 RO 悬空 */
     P0_MD0 &= (uint8)~GPIO_P02_MODE_SEL(0x3);
     P0_MD0 |= GPIO_P02_MODE_SEL(0x0);
     FIN_S7 = GPIO_FIN_SEL_P02;

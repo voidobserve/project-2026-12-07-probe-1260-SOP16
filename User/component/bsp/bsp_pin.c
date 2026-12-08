@@ -15,6 +15,7 @@ void bsp_pin_init(void)
 {
     P0_MD0 &= (uint8)~GPIO_P00_MODE_SEL(0x3);
     P0_MD0 |= GPIO_P00_MODE_SEL(0x1);   /* P00 普通输出 */
+    FOUT_S00 = GPIO_FOUT_AF_FUNC;       /* P00 普通输出（485 方向） */
     PIN_485_DIR = BSP_485_DIR_RX;
 }
 

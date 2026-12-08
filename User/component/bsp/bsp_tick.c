@@ -32,6 +32,8 @@ void TMR0_IRQHandler(void) interrupt TMR0_IRQn
  */
 void bsp_tick_init(void)
 {
+    system_tick_ms = 0u;          /* XDATA 静态量上电是随机值，显式清零 */
+
     TMR_ALLCON = TMR0_CNT_CLR(0x1);                                   /* 计数清零 */
     TMR0_PRH = TMR_PERIOD_VAL_H((BSP_TICK_1MS_PERIOD >> 8) & 0xFFu);
     TMR0_PRL = TMR_PERIOD_VAL_L(BSP_TICK_1MS_PERIOD & 0xFFu);

@@ -1,7 +1,8 @@
 // encoding UTF-8
 /******************************************************************************
  * 模块：bsp_uart1
- * 职责：UART1 初始化/收发（9600 8N1；P13=TX、P12=RX，接传感器 TTL）
+ * 职责：UART1 初始化/收发（9600 8N1；P12=TX、P13=RX，接传感器 TTL）
+ * 实测：2026-12-08 按实物对调（传感器 TX→P13、RX→P12），原 P13=TX/P12=RX 收发不通
  * 注意：没有 485 方向控制；传感器与调试打印已分到不同串口，互不干扰
  ******************************************************************************/
 
@@ -10,7 +11,7 @@
 #include "../../user_config.h"
 
 static uint8 xdata uart1_rx_buffer[BSP_UART_RX_BUFFER_SIZE];
-static bsp_ring_t  uart1_rx_ring;
+static bsp_ring_t uart1_rx_ring;
 
 /**
  * @brief  UART1 接收中断：只把字节搬进环形缓冲
@@ -22,7 +23,7 @@ void UART1_IRQHandler(void) interrupt UART1_IRQn
     __IRQnIPnPush(UART1_IRQn);
 
     if (UART1_STA & UART_RX_DONE(0x1)) {
-        received_byte = UART1_DATA;   /* 读 DATA 清 RX 完成标志 */
+        received_byte = UART1_DATA; /* 读 DATA 清 RX 完成标志 */
         BSP_RING_PUT_FROM_ISR(&uart1_rx_ring, received_byte);
     }
 
@@ -38,15 +39,15 @@ void bsp_uart1_init(void)
 
     divider = (uint16)((SYSCLK - UART_BAUD_RATE) / UART_BAUD_RATE);
 
-    /* P13：输出 + 复用为 UART1_TX（接传感器 RX） */
-    P1_MD0 &= (uint8)~GPIO_P13_MODE_SEL(0x3);
-    P1_MD0 |= GPIO_P13_MODE_SEL(0x1);
-    FOUT_S13 = GPIO_FOUT_UART1_TX;
-
-    /* P12：输入 + 复用为 UART1_RX（接传感器 TX） */
+    /* P12：输出 + 复用为 UART1_TX（接传感器 RX） */
     P1_MD0 &= (uint8)~GPIO_P12_MODE_SEL(0x3);
-    P1_MD0 |= GPIO_P12_MODE_SEL(0x0);
-    FIN_S8 = GPIO_FIN_SEL_P12;
+    P1_MD0 |= GPIO_P12_MODE_SEL(0x1);
+    FOUT_S12 = GPIO_FOUT_UART1_TX;
+
+    /* P13：输入 + 复用为 UART1_RX（接传感器 TX） */
+    P1_MD0 &= (uint8)~GPIO_P13_MODE_SEL(0x3);
+    P1_MD0 |= GPIO_P13_MODE_SEL(0x0);
+    FIN_S8 = GPIO_FIN_SEL_P13;
 
     UART1_BAUD1 = (uint8)((divider >> 8) & 0xFFu);
     UART1_BAUD0 = (uint8)(divider & 0xFFu);

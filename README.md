@@ -15,21 +15,24 @@
 ## 关键事实
 
 - 芯片：TX8C1260SO16，48 MHz，Keil C51；`code=4913 xdata=594 data=9.0`（2026-12-07 正式版）。
-- 串口：UART0（P13/P12）传感器 9600 8N1；UART1（P11/P02）485 9600 8N1，DE=P00。
+- 串口：UART1（P12=TX、P13=RX）传感器 9600 8N1；UART0（P11/P02）485 9600 8N1，DE=P00。
 - 调试：`USER_DEBUG_LOG_ENABLE=0` 为正式版；改 1 后 printf 走 UART0（485 端看），传感器在 UART1 照常轮询。
 
 ## 调试与测试模式
 
-改 `user_config.h`：`USER_DEBUG_LOG_ENABLE=1` 打开打印，再把 `SENSOR_TEST_MODE` 设为 1~4：
+改 `user_config.h`：`USER_DEBUG_LOG_ENABLE=1` 打开打印，再把 `SENSOR_TEST_MODE` 设为 1~5：
 
 | 值 | 用途 |
 | --- | --- |
-| 1 | 读传感器硬件/固件版本号（0x0020/0x0021），验证 TTL 段 |
+| 1 | 每次唤醒后读传感器硬件/固件版本号（0x0020/0x0021），验证 TTL 段 |
 | 2 | 唤醒测试：上电唤醒一次，之后不唤醒地读 |
-| 3 | 读液位/温度/电导率/TDS 并打印 |
+| 3 | 每次唤醒后读液位/温度/电导率/TDS 并打印（量产策略验证） |
 | 4 | 上位机联调：不接传感器，从站返回固定测试值（不打印） |
+| 5 | UART1 回环自测：把 P13/P12 短接，自发自收验证 MCU 串口链路 |
 
-打印格式：`DATA level=1 temp=253 cond=1234 tds=100 ok=1`、`VER hw=42 fw=1 ok=1`、`WAKE ok=1 ms=213 need=0`。
+打印格式：`DATA level=1 temp=253 cond=1234 tds=100 ok=1`、`VER hw=42 fw=1 ok=1`、`WAKE ok=1 ms=237 need=1`。
+
+2026-12-08 实测：模式 2 出现 `need=1`，**确认传感器是低功耗版本**（会休眠），正式版必须每次采集前发 `0x8F` 唤醒。
 
 ## 目录
 

@@ -2,8 +2,10 @@
 /******************************************************************************
  * 模块：app_sensor
  * 职责：传感器轮询状态机（见 app_sensor.h）
- * 时序：0x8F -> 200 ms -> 0x03 请求（8 字节）-> 等 15 字节应答（100 ms 超时）
- *       失败重试 SENSOR_RETRY_MAX 次，仍失败置故障码 1，下一周期再试
+ * 时序：0x8F -> 200 ms -> 0x03 请求（8 字节）-> 等 15 字节应答（500 ms 超时）
+ * 实测（2026-12-08）：传感器为低功耗版本，会休眠；每次采集前都必须 0x8F 唤醒 + 等 200 ms 再查询，
+ *       应答约 205~240 ms。失败重试时同样"重新唤醒"，否则传感器已睡、再发查询只会白等。
+ *       重试 SENSOR_RETRY_MAX 次仍失败置故障码 1，下一周期再试
  * 注意：全程非阻塞（用 tick 判超时），主循环照常服务 485 从站与喂狗
  ******************************************************************************/
 
@@ -81,7 +83,8 @@ static void app_sensor_send_request(void)
 }
 
 /**
- * @brief  开始一次采样（唤醒或直接请求）
+ * @brief  开始一次采样（低功耗传感器必须每次先唤醒）
+ * @note   重试次数由调用方维护，本函数不清零（否则会无限重试）
  */
 static void app_sensor_start_sample(void)
 {
@@ -92,7 +95,6 @@ static void app_sensor_start_sample(void)
     sensor_state = SENSOR_STATE_WAKE_WAIT;
     sensor_deadline_tick = bsp_tick_ms() + SENSOR_WAKE_WAIT_MS;
 #else
-    sensor_retry_count = 0u;
     app_sensor_send_request();
     sensor_state = SENSOR_STATE_RESPONSE_WAIT;
     sensor_deadline_tick = bsp_tick_ms() + SENSOR_RESP_TIMEOUT_MS;
@@ -145,7 +147,6 @@ void app_sensor_task(void)
         if (app_sensor_time_reached(sensor_deadline_tick) == 0u) {
             return;
         }
-        sensor_retry_count = 0u;
         app_sensor_send_request();
         sensor_state = SENSOR_STATE_RESPONSE_WAIT;
         sensor_deadline_tick = bsp_tick_ms() + SENSOR_RESP_TIMEOUT_MS;
@@ -157,8 +158,7 @@ void app_sensor_task(void)
         }
         if (sensor_retry_count < SENSOR_RETRY_MAX) {
             sensor_retry_count++;
-            app_sensor_send_request();
-            sensor_deadline_tick = bsp_tick_ms() + SENSOR_RESP_TIMEOUT_MS;
+            app_sensor_start_sample();   /* 低功耗：重试也要重新唤醒 */
         } else {
             sensor_fault_code = SENSOR_FAULT_NO_RESPONSE;
             sensor_data_valid = 0u;
