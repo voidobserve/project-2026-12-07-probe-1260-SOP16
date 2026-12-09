@@ -45,6 +45,7 @@ static uint16 xdata sensor_mirror[SENSOR_MIRROR_SIZE];
 static uint8  sensor_state;
 static uint32 sensor_deadline_tick;
 static uint32 sensor_next_poll_tick;
+static uint32 sensor_cycle_start_tick;   /* 本轮采集开始时刻（固定 1 s 节拍用） */
 static uint8  sensor_retry_count;
 static uint8  sensor_data_valid;
 static uint8  sensor_fault_code;
@@ -115,7 +116,8 @@ void app_sensor_init(void)
 
     sensor_state = SENSOR_STATE_IDLE;
     sensor_deadline_tick = 0u;
-    sensor_next_poll_tick = bsp_tick_ms();
+    sensor_cycle_start_tick = bsp_tick_ms();
+    sensor_next_poll_tick = sensor_cycle_start_tick;
     sensor_retry_count = 0u;
     sensor_data_valid = 0u;
     sensor_fault_code = SENSOR_FAULT_NONE;
@@ -124,6 +126,22 @@ void app_sensor_init(void)
 }
 
 #if !(USER_DEBUG_LOG_ENABLE && (SENSOR_TEST_MODE != 0))
+/**
+ * @brief  按固定 1 s 节拍安排下一次轮询
+ * @note   以"本轮开始时刻 + 周期"为准，而不是"收到应答后再 +1 s"；
+ *         若本轮已超时（重试用时超过周期），立即开始下一轮。
+ */
+static void app_sensor_schedule_next_poll(void)
+{
+    uint32 now = bsp_tick_ms();
+    uint32 next = sensor_cycle_start_tick + SENSOR_POLL_PERIOD_MS;
+
+    if ((int32)(next - now) <= 0) {
+        next = now;
+    }
+    sensor_next_poll_tick = next;
+}
+
 /**
  * @brief  主循环任务：推进轮询状态机（非阻塞）
  */
@@ -134,11 +152,13 @@ void app_sensor_task(void)
         if (sensor_sample_requested != 0u) {
             sensor_sample_requested = 0u;
             sensor_retry_count = 0u;
+            sensor_cycle_start_tick = bsp_tick_ms();
             app_sensor_start_sample();
             return;
         }
         if (app_sensor_time_reached(sensor_next_poll_tick) != 0u) {
             sensor_retry_count = 0u;
+            sensor_cycle_start_tick = bsp_tick_ms();
             app_sensor_start_sample();
         }
         break;
@@ -160,10 +180,11 @@ void app_sensor_task(void)
             sensor_retry_count++;
             app_sensor_start_sample();   /* 低功耗：重试也要重新唤醒 */
         } else {
+            /* 通信中断：只清"数据有效"标志，sensor_mirror 保留最后一次有效值 */
             sensor_fault_code = SENSOR_FAULT_NO_RESPONSE;
             sensor_data_valid = 0u;
             sensor_state = SENSOR_STATE_IDLE;
-            sensor_next_poll_tick = bsp_tick_ms() + SENSOR_POLL_PERIOD_MS;
+            app_sensor_schedule_next_poll();
         }
         break;
 
@@ -218,11 +239,12 @@ void app_sensor_handle_frame(const uint8 *frame, uint8 length)
         sensor_mirror[SENSOR_READ_START + index] = register_value;
     }
 
+    /* 只做原始换算，不做量程判断：超范围由显示板显示 "--" 处理 */
     sensor_data_valid = 1u;
     sensor_fault_code = SENSOR_FAULT_NONE;
     sensor_sample_count++;
     sensor_state = SENSOR_STATE_IDLE;
-    sensor_next_poll_tick = bsp_tick_ms() + SENSOR_POLL_PERIOD_MS;
+    app_sensor_schedule_next_poll();
 }
 
 #endif

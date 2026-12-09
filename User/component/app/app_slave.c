@@ -26,7 +26,7 @@ static uint8 app_slave_read_status_register(uint16 address, uint16 *value)
     uint16 status_value;
 
     if (address == SLAVE_REG_DEVICE_ID) {
-        *value = 0x1260u;
+        *value = 0x0000u;          /* 保留，不暴露芯片型号 */
         return 1u;
     }
     if (address == SLAVE_REG_VERSION) {

@@ -13,7 +13,7 @@
 #include "include.h"
 
 /* 寄存器地址 */
-#define SLAVE_REG_DEVICE_ID       0x0000u
+#define SLAVE_REG_DEVICE_ID       0x0000u   /* 保留寄存器：恒 0，不暴露芯片型号 */
 #define SLAVE_REG_VERSION         0x0001u
 #define SLAVE_REG_STATUS          0x0002u
 #define SLAVE_REG_FAULT           0x0003u
